@@ -3,67 +3,72 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mega music</title>
+    <title>Mega Music</title>
     <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
     <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 </head>
-<body style="margin: 0; background-color: #121212; color: white; font-family: sans-serif; overflow-x: hidden;">
+<body style="margin: 0; background-color: #121212; color: white; font-family: sans-serif;">
 
     <div id="root"></div>
 
     <script type="text/babel">
         const { useState, useRef, useEffect } = React;
 
-        // EMOJI MAPPER: Convert your "Safe Words" in filenames back to Emojis
-        const emojiMap = {
-            "bru": "🫩",
-            "fire": "🔥",
-            "cool": "😎",
-            "music": "🎵",
-            "heart": "❤️"
-            "night": "test::emoji"
-        };
-
         const MusicApp = () => {
+            // Your bucket songs go here
             const [songs, setSongs] = useState([]);
             const [loading, setLoading] = useState(true);
             const [currentSongIndex, setCurrentSongIndex] = useState(0);
             const [isPlaying, setIsPlaying] = useState(false);
-            const [view, setView] = useState('home'); 
             const audioRef = useRef(null);
 
-            // 1. FETCH FROM SUPABASE BUCKET
             useEffect(() => {
-                // REPLACE THESE WITH YOUR ACTUAL SUPABASE LINKS
-                const bucketBaseUrl = "https://gvjgitdvyqxxmubnzycn.supabase.co/storage/v1/object/public/Storage/";
-                const listUrl = "https://gvjgitdvyqxxmubnzycn.supabase.co/storage/v1/object/public/Storage/Untitled.json"                
+                // UPDATE THESE with your Supabase links
+                const listUrl = "https://your-id.supabase.co/storage/v1/object/public/bucket/songs.json";
+                const baseUrl = "https://your-id.supabase.co/storage/v1/object/public/bucket/";
+
                 fetch(listUrl)
                     .then(res => res.json())
-                    .then(fileList => {
-                        const parsedSongs = fileList.map((filename, index) => {
-                            // Split by Triple Underscore
-                            const parts = filename.replace('.mp3', '').split('___'); 
-                            
-                            return {
-                                title: parts[0] || "Unknown",
-                                artist: parts[1] || "Unknown",
-                                id: parts[2] || index,
-                                // Map the word (parts[3]) to an emoji, or use a default
-                                cover: emojiMap[parts[3]] || "🎵", 
-                                // Add the '#' back to the hex code (parts[4])
-                                color: parts[4] ? `#${parts[4]}` : "#1DB954",
-                                url: bucketBaseUrl + encodeURIComponent(filename)
-                            };
+                    .then(data => {
+                        const parsed = data.map(name => {
+                            const p = name.replace('.mp3', '').split('___');
+                            return { title: p[0], artist: p[1], cover: "🎵", url: baseUrl + encodeURIComponent(name), color: "#1DB954" };
                         });
-                        setSongs(parsedSongs);
+                        setSongs(parsed);
                         setLoading(false);
-                    })
-                    .catch(err => {
-                        console.error("Fetch failed. Check CORS or URL:", err);
-                        setLoading(false);
-                    });
+                    }).catch(() => setLoading(false));
             }, []);
+
+            if (loading) return <div style={{padding: '20px'}}>Loading Mega Music...</div>;
+            if (songs.length === 0) return <div style={{padding: '20px'}}>No songs found.</div>;
+
+            const currentSong = songs[currentSongIndex];
+
+            return (
+                <div style={{ padding: '20px' }}>
+                    <h1>Mega Music</h1>
+                    <div style={{ background: '#282828', padding: '20px', borderRadius: '15px' }}>
+                        <h2>{currentSong.title}</h2>
+                        <p>{currentSong.artist}</p>
+                        <audio ref={audioRef} src={currentSong.url} controls style={{ width: '100%' }} />
+                    </div>
+                    <h3>Your Collection</h3>
+                    {songs.map((s, i) => (
+                        <div key={i} onClick={() => { setCurrentSongIndex(i); setTimeout(() => audioRef.current.play(), 50); }} 
+                             style={{ padding: '10px', background: currentSongIndex === i ? '#333' : 'transparent', cursor: 'pointer' }}>
+                            {s.title}
+                        </div>
+                    ))}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<MusicApp />);
+    </script>
+</body>
+</html>
 
             const currentSong = songs[currentSongIndex] || {};
 
