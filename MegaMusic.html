@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mega Music</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body style="margin: 0; background-color: #121212; color: white; font-family: sans-serif; overflow-x: hidden;">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useRef, useEffect } = React;
+
+        // EMOJI MAPPER: Convert your "Safe Words" in filenames back to Emojis
+        const emojiMap = {
+            "bru": "🫩",
+            "fire": "🔥",
+            "cool": "😎",
+            "music": "🎵",
+            "heart": "❤️"
+            "night": "test::emoji"
+        };
+
+        const MusicApp = () => {
+            const [songs, setSongs] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [currentSongIndex, setCurrentSongIndex] = useState(0);
+            const [isPlaying, setIsPlaying] = useState(false);
+            const [view, setView] = useState('home'); 
+            const audioRef = useRef(null);
+
+            // 1. FETCH FROM SUPABASE BUCKET
+            useEffect(() => {
+                // REPLACE THESE WITH YOUR ACTUAL SUPABASE LINKS
+                const bucketBaseUrl = "https://gvjgitdvyqxxmubnzycn.supabase.co/storage/v1/object/public/Storage/";
+                const listUrl = "https://gvjgitdvyqxxmubnzycn.supabase.co/storage/v1/object/public/Storage/Untitled.json"                
+                fetch(listUrl)
+                    .then(res => res.json())
+                    .then(fileList => {
+                        const parsedSongs = fileList.map((filename, index) => {
+                            // Split by Triple Underscore
+                            const parts = filename.replace('.mp3', '').split('___'); 
+                            
+                            return {
+                                title: parts[0] || "Unknown",
+                                artist: parts[1] || "Unknown",
+                                id: parts[2] || index,
+                                // Map the word (parts[3]) to an emoji, or use a default
+                                cover: emojiMap[parts[3]] || "🎵", 
+                                // Add the '#' back to the hex code (parts[4])
+                                color: parts[4] ? `#${parts[4]}` : "#1DB954",
+                                url: bucketBaseUrl + encodeURIComponent(filename)
+                            };
+                        });
+                        setSongs(parsedSongs);
+                        setLoading(false);
+                    })
+                    .catch(err => {
+                        console.error("Fetch failed. Check CORS or URL:", err);
+                        setLoading(false);
+                    });
+            }, []);
+
+            const currentSong = songs[currentSongIndex] || {};
+
+            // 2. NATIVE LOCK-SCREEN / MEDIA PLAYER SUPPORT
+            useEffect(() => {
+                if ('mediaSession' in navigator && songs.length > 0) {
+                    navigator.mediaSession.metadata = new MediaMetadata({
+                        title: currentSong.title,
+                        artist: currentSong.artist,
+                    });
+                    navigator.mediaSession.setActionHandler('play', () => togglePlay());
+                    navigator.mediaSession.setActionHandler('pause', () => togglePlay());
+                    navigator.mediaSession.setActionHandler('nexttrack', nextSong);
+                    navigator.mediaSession.setActionHandler('previoustrack', prevSong);
+                }
+            }, [currentSongIndex, songs]);
+
+            const togglePlay = (e) => {
+                if(e) e.stopPropagation();
+                if (audioRef.current.paused) {
+                    audioRef.current.play();
+                    setIsPlaying(true);
+                } else {
+                    audioRef.current.pause();
+                    setIsPlaying(false);
+                }
+            };
+
+            const playSong = (index) => {
+                setCurrentSongIndex(index);
+                setIsPlaying(true);
+                setTimeout(() => { if(audioRef.current) audioRef.current.play(); }, 50);
+            };
+
+            const nextSong = (e) => {
+                if(e) e.stopPropagation();
+                const nextIndex = (currentSongIndex + 1) % songs.length;
+                playSong(nextIndex);
+            };
+
+            const prevSong = (e) => {
+                if(e) e.stopPropagation();
+                const prevIndex = (currentSongIndex - 1 + songs.length) % songs.length;
+                playSong(prevIndex);
+            };
+
+            if (loading) return <div style={{padding: '50px', textAlign: 'center'}}>Syncing with Bucket...</div>;
+            if (songs.length === 0) return <div style={{padding: '50px', textAlign: 'center'}}>No songs found. Update songs.json!</div>;
+
+            // --- VIEW 1: HOME LIST ---
+            if (view === 'home') {
+                return (
+                    <div style={{ padding: '20px', paddingBottom: '120px' }}>
+                        <h1 style={{color: '#1DB954', letterSpacing: '-1px'}}>MegaMusic</h1>
+                        
+                        <div style={{ background: `linear-gradient(45deg, ${songs[0].color}, #191414)`, padding: '30px', borderRadius: '15px', marginBottom: '30px' }}>
+                            <p style={{fontSize: '11px', fontWeight: 'bold', opacity: 0.8}}>FEATURED</p>
+                            <h2 style={{margin: '5px 0 15px 0'}}>{songs[0].title}</h2>
+                            <button onClick={() => playSong(0)} style={{ padding: '10px 25px', borderRadius: '25px', border: 'none', fontWeight: 'bold', cursor: 'pointer', backgroundColor: 'white' }}>PLAY NOW</button>
+                        </div>
+
+                        <h2>Your Library</h2>
+                        {songs.map((song, index) => (
+                            <div key={index} onClick={() => playSong(index)} style={{ display: 'flex', alignItems: 'center', padding: '12px', marginBottom: '8px', backgroundColor: currentSongIndex === index ? '#282828' : '#181818', borderRadius: '10px', cursor: 'pointer' }}>
+                                <span style={{ fontSize: '28px', marginRight: '15px' }}>{song.cover}</span>
+                                <div style={{ flex: 1 }}>
+                                    <div style={{ fontWeight: 'bold', color: currentSongIndex === index ? '#1DB954' : 'white' }}>{song.title}</div>
+                                    <div style={{ fontSize: '12px', opacity: 0.6 }}>{song.artist}</div>
+                                </div>
+                            </div>
+                        ))}
+
+                        {/* MINI PLAYER BAR */}
+                        <div onClick={() => setView('player')} style={{ position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: '#282828', padding: '12px 20px', display: 'flex', alignItems: 'center', borderTop: '1px solid #444', zIndex: 10 }}>
+                            <span style={{ fontSize: '30px', marginRight: '15px' }}>{currentSong.cover}</span>
+                            <div style={{ flex: 1, overflow: 'hidden' }}>
+                                <div style={{ fontSize: '14px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>{currentSong.title}</div>
+                                <div style={{ fontSize: '12px', opacity: 0.7 }}>{currentSong.artist}</div>
+                            </div>
+                            <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
+                                <button onClick={togglePlay} style={{ background: 'none', border: 'none', color: 'white', fontSize: '28px', cursor: 'pointer' }}>{isPlaying ? '⏸' : '▶'}</button>
+                                <button onClick={nextSong} style={{ background: 'none', border: 'none', color: 'white', fontSize: '28px', cursor: 'pointer' }}>⏭</button>
+                            </div>
+                        </div>
+                        <audio ref={audioRef} src={currentSong.url} onEnded={() => nextSong()} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} />
+                    </div>
+                );
+            }
+
+            // --- VIEW 2: FULL PLAYER ---
+            return (
+                <div style={{ height: '100vh', width: '100vw', background: `linear-gradient(to bottom, ${currentSong.color}, #121212)`, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', position: 'fixed', top: 0, left: 0, zIndex: 100 }}>
+                    <button onClick={() => setView('home')} style={{ position: 'absolute', top: '40px', left: '20px', color: 'white', background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}>✕</button>
+                    
+                    <div style={{ fontSize: '160px', marginBottom: '30px', filter: 'drop-shadow(0 20px 30px rgba(0,0,0,0.5))' }}>{currentSong.cover}</div>
+                    
+                    <h2 style={{fontSize: '36px', margin: '0'}}>{currentSong.title}</h2>
+                    <p style={{fontSize: '20px', opacity: 0.8, marginTop: '10px'}}>{currentSong.artist}</p>
+                    
+                    <div style={{ display: 'flex', gap: '40px', alignItems: 'center', marginTop: '50px' }}>
+                        <button onClick={prevSong} style={{ background: 'none', border: 'none', color: 'white', fontSize: '45px', cursor: 'pointer' }}>⏮</button>
+                        <button onClick={togglePlay} style={{ width: '90px', height: '90px', borderRadius: '50%', backgroundColor: 'white', fontSize: '35px', border: 'none', cursor: 'pointer', color: 'black' }}>{isPlaying ? '⏸' : '▶'}</button>
+                        <button onClick={nextSong} style={{ background: 'none', border: 'none', color: 'white', fontSize: '45px', cursor: 'pointer' }}>⏭</button>
+                    </div>
+
+                    <audio ref={audioRef} src={currentSong.url} autoPlay onEnded={() => nextSong()} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} controls style={{ marginTop: '50px', width: '80%', opacity: 0.7 }} />
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<MusicApp />);
+    </script>
+</body>
+</html>
